@@ -1,7 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import api from './guides/api.md';
+import audioModels from './guides/audio-models.md';
 import geminiTts from './guides/gemini-tts.md';
+import imageModels from './guides/image-models.md';
 
 /** A guide as a caller meets it: a name, the line saying what it is for, and the rest. */
 type Guide = { name: string; description: string; body: string };
@@ -27,7 +29,7 @@ const guideFrom = (file: string): Guide => {
 	return { name: fields.name, description: fields.description, body: file.slice(match[0].length).trim() };
 };
 
-const GUIDES = [api, geminiTts].map(guideFrom);
+const GUIDES = [api, imageModels, audioModels, geminiTts].map(guideFrom);
 
 const names = GUIDES.map(({ name }) => name) as [string, ...string[]];
 

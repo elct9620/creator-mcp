@@ -37,17 +37,16 @@ size to the model.
 Editing an existing image is a tool of its own rather than part of this one, so
 the reference images a model can take are no part of this vocabulary.
 
-A call naming no model is generated with `google/nano-banana-2.1`. The same
-reason that picks the smallest resolution picks it: a caller who said nothing
-has not asked to pay more, and of the nano banana models that generate every
-resolution it costs the least — an output token from it is half the price of
-one from `google/nano-banana-2`, and a quarter of one from
-`google/nano-banana-pro`. `google/nano-banana-2-lite` costs no more per output
-token, and it is not the default because it generates 1K alone — a default
-that quietly caps what can be asked for is a different thing from one that
-costs less. `google/nano-banana-3` costs the same per token as
-`google/nano-banana-2.1`; which of the two spends fewer tokens on an image is
-unmeasured, and a tie does not move the default.
+A call naming no model is generated with `openai/gpt-image-2.6-flare`. The
+same reason that picks the smallest resolution picks it: a caller who said
+nothing has not asked to pay more, and at the defaults — `1K`, `1:1`, `low` — it
+is reported to take about 823 output tokens to the 1,120 of
+`google/nano-banana-2.1`, at the same price per token. `openai/gpt-image-2.5-flare`
+is reported to take about 196 and is cheaper still; 2.6 is chosen over it for
+what it draws, a judgement rather than a measurement. Neither token count was
+measured here. The default stops at `4K` and at shapes within 3:1 of square, so
+a call naming none of the models that go further is refused with the way out
+rather than quietly drawn smaller.
 
 `google/nano-banana-3` draws everything the other nano banana models draw and
 more: four shapes further from square — `1:4`, `4:1`, `1:8` and `8:1` — `8K`,
@@ -108,8 +107,14 @@ that never move. Each refusal names the way out — what the model can do
 instead, or, where it can do nothing of the kind, every model that could — so a
 caller can ask again rather than only be told no. Those models are read from
 what each model is recorded as able to do, so one added later is offered
-without the sentence being rewritten. What the schema cannot state and a
-description can only advise, the call itself enforces.
+without the sentence being rewritten. What the schema cannot state, the call
+itself enforces.
+
+What each model accepts, costs and defaults to is kept in the `image-models`
+guide rather than in the arguments' descriptions. Those are read on every
+listing, whether or not a caller needs any of it, and a description naming
+models per argument grew with every model added; each argument now says only
+what it chooses, and the description of `model` says where the rest is.
 
 The format a caller asks for is not a promise about the stored image —
 one asked for as PNG has come back stored as JPEG — so what the reply says
@@ -159,11 +164,11 @@ long the link stands as well as where it points.
 
 ## `I-003` The model a caller names nothing for
 
-| Step  | Statement                                    |
-| ----- | -------------------------------------------- |
-| Given | a call naming no model                       |
-| When  | `create_image` is called                     |
-| Then  | `google/nano-banana-2.1` generates the image |
+| Step  | Statement                                        |
+| ----- | ------------------------------------------------ |
+| Given | a call naming no model                           |
+| When  | `create_image` is called                         |
+| Then  | `openai/gpt-image-2.6-flare` generates the image |
 
 ## `I-004` What the caller asks of the generation
 
@@ -397,10 +402,10 @@ long the link stands as well as where it points.
 | When  | `create_image` generates       |
 | Then  | the model is asked for no size |
 
-## `I-033` The tool says what each model can be asked
+## `I-033` The tool says where each model's limits are written
 
-| Step  | Statement                                                             |
-| ----- | --------------------------------------------------------------------- |
-| Given | an endpoint serving the tool                                          |
-| When  | a client lists the tools                                              |
-| Then  | `create_image` states on each argument which models accept what of it |
+| Step  | Statement                                                    |
+| ----- | ------------------------------------------------------------ |
+| Given | an endpoint serving the tool                                 |
+| When  | a client lists the tools                                     |
+| Then  | `create_image` points to the `image-models` guide on `model` |

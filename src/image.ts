@@ -23,13 +23,12 @@ const MODELS = [
 
 /**
  * The same reason that picks the smallest resolution picks the model: a caller
- * who said nothing has not asked to pay more, and of the nano banana models
- * that generate every resolution this one costs the least per output token.
- * `google/nano-banana-2-lite` costs no more, but it generates 1K alone, and a
- * default that quietly caps what can be asked for is a different thing from a
- * default that costs less.
+ * who said nothing has not asked to pay more, and at the defaults this one is
+ * reported to take fewer output tokens than `google/nano-banana-2.1`, at the
+ * same price per token. `openai/gpt-image-2.5-flare` is reported cheaper still;
+ * 2.6 is chosen over it for what it draws.
  */
-const DEFAULT_MODEL = 'google/nano-banana-2.1';
+const DEFAULT_MODEL = 'openai/gpt-image-2.6-flare';
 
 /** The shapes every model here draws; none is further from square than 3:1. */
 const COMMON_ASPECT_RATIOS = ['1:1', '3:2', '2:3', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] as const;
@@ -263,66 +262,18 @@ const inputSchema = z.object({
 	model: z
 		.enum(MODELS)
 		.default(DEFAULT_MODEL)
-		.describe(
-			'The model to generate with. Of the nano banana models, google/nano-banana-pro costs the most, then ' +
-				'google/nano-banana-2, then google/nano-banana-2.1, google/nano-banana-3 and google/nano-banana-2-lite; ' +
-				'google/nano-banana-3 draws the most shapes and sizes and can leave the background transparent. ' +
-				'Of each pair of GPT Image models the flare one is the faster and the sunburst one the more capable; ' +
-				'the 2.6 models also draw animated gifs.',
-		),
-	aspect_ratio: z
-		.enum(ASPECT_RATIOS)
-		.optional()
-		.describe(
-			'The shape of the image. Only google/nano-banana-3 draws 1:4, 4:1, 1:8 or 8:1. ' +
-				'A GPT Image model named no shape draws 1:1, and a gif takes none.',
-		),
-	format: z
-		.enum(FORMATS)
-		.optional()
-		.describe(
-			'The encoding the image is stored in. Only google/nano-banana-pro and the GPT Image models store webp, ' +
-				'and only the GPT Image 2.6 models store gif, which is animated.',
-		),
+		.describe('The model to generate with. What each accepts, costs and defaults to is in the image-models guide, read with read_guide.'),
+	aspect_ratio: z.enum(ASPECT_RATIOS).optional().describe('The shape of the image, as its width to its height.'),
+	format: z.enum(FORMATS).optional().describe('The encoding the image is stored in. A gif is animated.'),
 	resolution: z
 		.enum(RESOLUTIONS)
 		.default(DEFAULT_RESOLUTION)
-		.describe(
-			'How large the generated image is: about a million pixels at 1K and four million at 2K, whichever model draws it. ' +
-				'google/nano-banana-2-lite generates 1K alone, a GPT Image model draws at most 3840x2160 worth of pixels at 4K, ' +
-				'only google/nano-banana-3 generates 8K, and a gif is drawn at 1K alone.',
-		),
-	quality: z
-		.enum(QUALITIES)
-		.optional()
-		.describe('How much goes into the image. Only the GPT Image models can be asked, and they generate at low when none is named.'),
-	background: z
-		.enum(BACKGROUNDS)
-		.optional()
-		.describe(
-			'Whether the background is left transparent or painted opaque. Only the GPT Image models and google/nano-banana-3 ' +
-				'can leave it transparent, and not in jpg.',
-		),
-	thinking: z
-		.enum(THINKING_LEVELS)
-		.optional()
-		.describe(
-			'How much the model works out before it draws. Only the GPT Image 2.6 models, at any level and high when none is named, ' +
-				'and google/nano-banana-3, at medium or high and medium when none is named, can be asked.',
-		),
-	frame_count: z
-		.number()
-		.int()
-		.min(2)
-		.max(16)
-		.optional()
-		.describe(`How many frames a gif has, from 2 to 16. ${DEFAULT_FRAME_COUNT} when none is named.`),
-	frame_duration_ms: z
-		.number()
-		.int()
-		.min(20)
-		.optional()
-		.describe(`How many milliseconds each frame of a gif is shown, at least 20. ${DEFAULT_FRAME_DURATION_MS} when none is named.`),
+		.describe('How large the image is: about a million pixels at 1K and four million at 2K, whichever model draws it.'),
+	quality: z.enum(QUALITIES).optional().describe('How much goes into the image.'),
+	background: z.enum(BACKGROUNDS).optional().describe('Whether the background is left transparent or painted opaque.'),
+	thinking: z.enum(THINKING_LEVELS).optional().describe('How much the model works out before it draws.'),
+	frame_count: z.number().int().min(2).max(16).optional().describe('How many frames a gif has.'),
+	frame_duration_ms: z.number().int().min(20).optional().describe('How many milliseconds each frame of a gif is shown.'),
 	name: nameAsked,
 });
 

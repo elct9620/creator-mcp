@@ -22,7 +22,7 @@ Generate an image from a prompt.
 | Argument            | Default                                      | Accepts                                                                                                                                                                                                                                                       |
 | ------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `prompt`            | —                                            | What the image should show. Required.                                                                                                                                                                                                                         |
-| `model`             | `google/nano-banana-2.1`                     | `google/nano-banana-pro`, `google/nano-banana-2`, `google/nano-banana-2.1`, `google/nano-banana-2-lite`, `google/nano-banana-3`, `openai/gpt-image-2.5-flare`, `openai/gpt-image-2.5-sunburst`, `openai/gpt-image-2.6-flare`, `openai/gpt-image-2.6-sunburst` |
+| `model`             | `openai/gpt-image-2.6-flare`                 | `google/nano-banana-pro`, `google/nano-banana-2`, `google/nano-banana-2.1`, `google/nano-banana-2-lite`, `google/nano-banana-3`, `openai/gpt-image-2.5-flare`, `openai/gpt-image-2.5-sunburst`, `openai/gpt-image-2.6-flare`, `openai/gpt-image-2.6-sunburst` |
 | `aspect_ratio`      | the model's own; `1:1` for a GPT Image model | `1:1`, `3:2`, `2:3`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9`, `1:4`, `4:1`, `1:8`, `8:1`                                                                                                                                                           |
 | `format`            | the model's own                              | `jpg`, `png`, `webp`, `gif`                                                                                                                                                                                                                                   |
 | `resolution`        | `1K`                                         | `1K`, `2K`, `4K`, `8K`                                                                                                                                                                                                                                        |
@@ -33,11 +33,10 @@ Generate an image from a prompt.
 | `frame_duration_ms` | `200`, for a gif                             | at least `20` milliseconds                                                                                                                                                                                                                                    |
 | `name`              | the time of day alone                        | What to call this file where the deployment [keeps copies](#backup), and offered only there. Up to 64 characters, and no slashes                                                                                                                              |
 
-Google's tiers run `google/nano-banana-pro`, `google/nano-banana-2`, then
-`google/nano-banana-2.1`, `google/nano-banana-3` and `google/nano-banana-2-lite`
-from dearest to cheapest per token. Of each pair of GPT Image models, the flare
-one is the faster and the sunburst one the more capable. What each costs on an
-account is on the Cloudflare dashboard.
+`openai/gpt-image-2.6-flare` is the default because, at the defaults, it is
+reported to cost less per image than `google/nano-banana-2.1`. Of each pair of
+GPT Image models, the flare one is the faster and the sunburst one the more
+capable. What each costs on an account is on the Cloudflare dashboard.
 
 #### Image models
 
@@ -94,11 +93,13 @@ much per character as `elevenlabs/eleven-v3` and
 
 ### `read_guide`
 
-Read how to use the other tools beyond what their own descriptions say.
+Read how to use the other tools beyond what their own descriptions say. The
+`image-models` and `audio-models` guides hold what each model accepts and costs,
+which the tools' own argument descriptions leave out.
 
-| Argument | Default | Accepts                                                                                                          |
-| -------- | ------- | ---------------------------------------------------------------------------------------------------------------- |
-| `name`   | —       | `api`, on calling [`/api`](#api); `gemini-tts`, on steering how the Gemini text-to-speech models speak. Required |
+| Argument | Default | Accepts                                                       |
+| -------- | ------- | ------------------------------------------------------------- |
+| `name`   | —       | `api`, `image-models`, `audio-models`, `gemini-tts`. Required |
 
 A tool's description is read on every listing, so it holds only what every call
 needs; longer know-how lives in guides, read on asking the way an agent skill

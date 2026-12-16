@@ -172,34 +172,10 @@ const inputSchemaFor = (keeping: boolean) => {
 			// Narrowed to what this deployment offers, while still typed as every model the speakers know.
 			.enum(models as unknown as typeof MODELS)
 			.default(keeping ? DEFAULT_MODEL : DEFAULT_MODEL_WITHOUT_COPIES)
-			.describe(
-				(keeping
-					? 'The model to speak with. google/gemini-3.8-flash-lite-tts sounds closest to Mandarin as spoken in Taiwan, and ' +
-						'google/gemini-3.8-flash-tts pronounces most exactly at a higher price. openai/tts-1 is charged by the character ' +
-						'where the Gemini models are charged by the second, which makes it the cheapest for Chinese. '
-					: 'The model to speak with. openai/tts-1 is charged by the character, which makes it the cheapest for Chinese. ') +
-					'Of the ElevenLabs models, elevenlabs/eleven-flash-v2-5 and elevenlabs/eleven-turbo-v2-5 cost half as much per character ' +
-					'as elevenlabs/eleven-v3 and elevenlabs/eleven-multilingual-v2, and elevenlabs/eleven-v3 is the most expressive.',
-			),
-		voice: z
-			.string()
-			.optional()
-			.describe(
-				'Which voice speaks. openai/tts-1 names one of alloy, echo, fable, onyx, nova or shimmer. ' +
-					`The Gemini models name one of ${GEMINI.voices?.join(', ')}. ` +
-					'The ElevenLabs models take an ElevenLabs voice ID, and require one.',
-			),
-		format: z
-			.enum(FORMATS)
-			.optional()
-			.describe('The encoding the audio is in. The ElevenLabs models store only mp3 or opus. The Gemini models store only wav.'),
-		speed: z
-			.number()
-			.optional()
-			.describe(
-				'How fast the voice speaks. openai/tts-1 varies it between 0.25 and 4, the ElevenLabs models between 0.7 and 1.2, ' +
-					'and the Gemini models cannot vary it.',
-			),
+			.describe('The model to speak with. What each accepts, costs and sounds like is in the audio-models guide, read with read_guide.'),
+		voice: z.string().optional().describe("Which voice speaks: one of the model's own names, or an ElevenLabs voice ID."),
+		format: z.enum(FORMATS).optional().describe('The encoding the audio is in.'),
+		speed: z.number().optional().describe("How fast the voice speaks, as a multiple of the model's own pace."),
 		name: nameAsked,
 	});
 };

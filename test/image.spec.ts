@@ -99,10 +99,10 @@ describe('image generation', () => {
 	});
 
 	// @behavior I-003
-	it('should generate with nano-banana-2.1 when no model is named', async () => {
+	it('should generate with gpt-image-2.6-flare when no model is named', async () => {
 		await createImage({ prompt: 'a red bicycle' });
 
-		expect(generations[0].model).toBe('google/nano-banana-2.1');
+		expect(generations[0].model).toBe('openai/gpt-image-2.6-flare');
 	});
 
 	// The caller says `aspect_ratio`, `format` and `resolution` whichever model
@@ -292,7 +292,7 @@ describe('image generation', () => {
 
 	// @behavior I-017
 	it('should generate at 1K when no resolution is named', async () => {
-		await createImage({ prompt: 'a red bicycle' });
+		await createImage({ prompt: 'a red bicycle', model: 'google/nano-banana-2.1' });
 
 		expect(generations[0].inputs).toMatchObject({ resolution: '1K' });
 	});
@@ -444,21 +444,15 @@ describe('image generation', () => {
 		expect(generations[0].inputs).not.toHaveProperty('size');
 	});
 
-	// A per-model limit cannot be stated in a JSON Schema whose type must be
-	// object, so the argument's own description is the only place a caller can
-	// read it, and nothing else in this suite would notice it going missing.
+	// Each model's limits are kept in a guide rather than on every argument, so
+	// the one sentence pointing there is all that lets a caller find them.
 	// @behavior I-033
-	it('should state what each model accepts on the arguments when a client lists the tools', async () => {
+	it('should point to the image-models guide on the model when a client lists the tools', async () => {
 		const { tools } = await client.listTools();
 		const properties = tools.find(({ name }) => name === 'create_image')?.inputSchema.properties as
 			Record<string, { description?: string }> | undefined;
 
-		expect(properties?.aspect_ratio.description).toContain('Only google/nano-banana-3 draws 1:4, 4:1, 1:8 or 8:1');
-		expect(properties?.format.description).toContain('only the GPT Image 2.6 models store gif');
-		expect(properties?.resolution.description).toContain('only google/nano-banana-3 generates 8K');
-		expect(properties?.background.description).toContain('Only the GPT Image models and google/nano-banana-3');
-		expect(properties?.thinking.description).toContain('google/nano-banana-3, at medium or high');
-		expect(properties?.frame_count.description).toContain('from 2 to 16');
-		expect(properties?.frame_duration_ms.description).toContain('at least 20');
+		expect(properties?.model.description).toContain('image-models guide');
+		expect(properties?.model.description).toContain('read_guide');
 	});
 });

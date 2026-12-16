@@ -38,7 +38,7 @@ describe('Guides', () => {
 		const tool = await guideTool();
 		const name = (tool?.inputSchema.properties as Record<string, { enum?: string[] }> | undefined)?.name;
 
-		expect(name?.enum).toStrictEqual(['api', 'gemini-tts']);
+		expect(name?.enum).toStrictEqual(['api', 'image-models', 'audio-models', 'gemini-tts']);
 		expect(tool?.description).toContain('api: How to edit an image, or run any Workers AI model with a payload of your own');
 		expect(tool?.description).toContain('gemini-tts: How to steer the way google/gemini-3.8-flash-tts');
 	});

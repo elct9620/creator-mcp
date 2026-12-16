@@ -15,8 +15,10 @@ moment the request is made.
 That the vocabulary is shared rather than split per model is forced as well as
 chosen: a tool's `inputSchema` is a JSON Schema whose `type` must be `object`,
 so a union of per-model shapes has nowhere in the protocol to live. What the
-schema cannot say, the description of each argument says instead — which model
-requires a voice, which stores only some encodings, which can vary speed.
+schema cannot say — which model requires a voice, which stores only some
+encodings, which can vary speed — is kept in the `audio-models` guide, and the
+description of `model` says so; a description naming models per argument would
+be read on every listing and grow with every model added.
 
 A call naming no model is spoken by `google/gemini-3.8-flash-lite-tts`, and it
 is chosen for how it sounds rather than for what it costs: of the models here,
@@ -275,13 +277,13 @@ in translation rather than refused.
 | When  | `create_audio` refuses it                              |
 | Then  | the reply says in text what would let the call through |
 
-## `AU-022` The tool says what each model can be asked
+## `AU-022` The tool says where each model's limits are written
 
-| Step  | Statement                                                             |
-| ----- | --------------------------------------------------------------------- |
-| Given | an endpoint serving the tool                                          |
-| When  | a client lists the tools                                              |
-| Then  | `create_audio` states on each argument which models accept what of it |
+| Step  | Statement                                                    |
+| ----- | ------------------------------------------------------------ |
+| Given | an endpoint serving the tool                                 |
+| When  | a client lists the tools                                     |
+| Then  | `create_audio` points to the `audio-models` guide on `model` |
 
 ## `AU-023` A speed outside what the model can reach
 

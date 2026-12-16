@@ -367,20 +367,16 @@ describe('audio generation', () => {
 		expect(textIn(result.content)).toMatchObject({ text: expect.stringContaining('Drop `speed`') });
 	});
 
-	// A per-model limit cannot be stated in a JSON Schema whose type must be
-	// object, so the argument's own description is the only place a caller can
-	// read it. Nothing else in this suite would notice it going missing.
+	// Each model's limits are kept in a guide rather than on every argument, so
+	// the one sentence pointing there is all that lets a caller find them.
 	// @behavior AU-022
-	it('should state what each model accepts on the arguments when a client lists the tools', async () => {
+	it('should point to the audio-models guide on the model when a client lists the tools', async () => {
 		const { tools } = await client.listTools();
 		const properties = tools.find(({ name }) => name === 'create_audio')?.inputSchema.properties as
 			Record<string, { description?: string }> | undefined;
 
-		expect(properties?.voice.description).toContain('The ElevenLabs models take an ElevenLabs voice ID, and require one');
-		expect(properties?.format.description).toContain('The ElevenLabs models store only mp3 or opus');
-		expect(properties?.speed.description).toContain('the ElevenLabs models between 0.7 and 1.2');
-		expect(properties?.voice.description).toContain('The Gemini models name one of');
-		expect(properties?.format.description).toContain('The Gemini models store only wav');
+		expect(properties?.model.description).toContain('audio-models guide');
+		expect(properties?.model.description).toContain('read_guide');
 	});
 
 	// The range belongs to the model, not to the tool: it lives in that
