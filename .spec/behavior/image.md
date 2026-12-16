@@ -19,13 +19,22 @@ model states how much of it it answers to — a painter, in the glossary's words
 caller says `aspect_ratio`, `format` and `resolution` whichever model generates.
 
 A GPT Image model is reached by naming a shape and a resolution, as any other
-model is. What a caller needs is an image of the right shape and size, and those
-two words already say it; a size in pixels would be one model's spelling
-reaching the caller. A resolution stands for about as many pixels whichever
-model generates — `1K` about a million, `2K` about four million — so a caller
-choosing between models by these words gets images of about the same size: the
-width and height are the shape's, at that area, each a multiple of 16 as the
-model requires.
+model is. A resolution stands for about as many pixels whichever model
+generates — `1K` about a million, `2K` about four million — so a caller choosing
+between models by these words gets images of about the same size: the width and
+height are the shape's, at that area, each a multiple of 16 as the model
+requires.
+
+A GPT Image model draws any width and height within its limits, which a shape and
+a resolution reach only thirty of, so `size` names them exactly. It is that one
+family's word, kept in the one vocabulary rather than in a schema of its own per
+model: a client may flatten such a schema back into one list and lose which word
+belongs to which model, as Claude Code was seen to. A size is checked against
+the limits the models document — each edge a multiple of 16 and at most 3840, no
+further from square than 3:1, between 655,360 and 8,294,400 pixels — and refused
+when it breaks one, naming that one. A size beside a shape or a resolution is
+refused rather than either being believed, so `resolution` falls back to its
+smallest only after the caller is heard.
 
 `4K` is where a GPT Image model falls short: it draws at most 8,294,400 pixels,
 the area of `3840x2160`, so its `4K` is that many pixels at the shape asked for —
@@ -388,11 +397,11 @@ long the link stands as well as where it points.
 
 ## `I-031` A size for a gif
 
-| Step  | Statement                                     |
-| ----- | --------------------------------------------- |
-| Given | a gif, and a shape or a resolution above `1K` |
-| When  | `create_image` is called                      |
-| Then  | the call fails and nothing reaches the model  |
+| Step  | Statement                                             |
+| ----- | ----------------------------------------------------- |
+| Given | a gif, and a shape, a size or a resolution above `1K` |
+| When  | `create_image` is called                              |
+| Then  | the call fails and nothing reaches the model          |
 
 ## `I-032` A gif is asked for no size
 
@@ -409,3 +418,35 @@ long the link stands as well as where it points.
 | Given | an endpoint serving the tool                                 |
 | When  | a client lists the tools                                     |
 | Then  | `create_image` points to the `image-models` guide on `model` |
+
+## `I-034` A size a GPT Image model is named
+
+| Step  | Statement                                      |
+| ----- | ---------------------------------------------- |
+| Given | a GPT Image model and a size within its limits |
+| When  | `create_image` generates                       |
+| Then  | the model is asked for that size as named      |
+
+## `I-035` A size for a model asked for none
+
+| Step  | Statement                                    |
+| ----- | -------------------------------------------- |
+| Given | a nano banana model and a size               |
+| When  | `create_image` is called                     |
+| Then  | the call fails and nothing reaches the model |
+
+## `I-036` A size beside a shape or a resolution
+
+| Step  | Statement                                    |
+| ----- | -------------------------------------------- |
+| Given | a size, and a shape or a resolution          |
+| When  | `create_image` is called                     |
+| Then  | the call fails and nothing reaches the model |
+
+## `I-037` A size outside the model's limits
+
+| Step  | Statement                                                                              |
+| ----- | -------------------------------------------------------------------------------------- |
+| Given | a size not of the form `WIDTHxHEIGHT`, or breaking one of the GPT Image models' limits |
+| When  | `create_image` is called                                                               |
+| Then  | the call fails and nothing reaches the model                                           |

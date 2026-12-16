@@ -11,8 +11,8 @@ would let it through.
 
 | Model                                               | Formats                     | Resolutions              | Also takes                                          |
 | --------------------------------------------------- | --------------------------- | ------------------------ | --------------------------------------------------- |
-| `openai/gpt-image-2.6-flare` (default), `-sunburst` | `jpg`, `png`, `webp`, `gif` | `1K` to `4K`; a gif `1K` | `quality`, transparent, `thinking`, frames          |
-| `openai/gpt-image-2.5-flare`, `-sunburst`           | `jpg`, `png`, `webp`        | `1K` to `4K`             | `quality`, transparent                              |
+| `openai/gpt-image-2.6-flare` (default), `-sunburst` | `jpg`, `png`, `webp`, `gif` | `1K` to `4K`; a gif `1K` | `size`, `quality`, transparent, `thinking`, frames  |
+| `openai/gpt-image-2.5-flare`, `-sunburst`           | `jpg`, `png`, `webp`        | `1K` to `4K`             | `size`, `quality`, transparent                      |
 | `google/nano-banana-3`                              | `jpg`, `png`                | `1K` to `8K`             | `1:4`, `4:1`, `1:8`, `8:1`, transparent, `thinking` |
 | `google/nano-banana-pro`                            | `jpg`, `png`, `webp`        | `1K` to `4K`             | —                                                   |
 | `google/nano-banana-2`, `google/nano-banana-2.1`    | `jpg`, `png`                | `1K` to `4K`             | —                                                   |
@@ -64,14 +64,24 @@ Image model stops at the area of 3840x2160.
 | `4K`       | 2880x2880          | 4096x4096            |
 | `8K`       | —                  | 8192x8192, NB3 alone |
 
+A GPT Image model can instead be named an exact `size`, such as `1920x1088`. It
+replaces both `aspect_ratio` and `resolution`, and naming it beside either is
+refused.
+
+| Limit on `size` | Value                          |
+| --------------- | ------------------------------ |
+| Each edge       | a multiple of 16, at most 3840 |
+| Shape           | 1:3 to 3:1                     |
+| Pixels          | 655,360 to 8,294,400           |
+
 ## Animated gifs
 
 Only the GPT Image 2.6 models draw a gif, at 512x512, a size the model chooses.
 
-| Argument            | For a gif                       |
-| ------------------- | ------------------------------- |
-| `format`            | `gif`                           |
-| `aspect_ratio`      | none                            |
-| `resolution`        | `1K` or none                    |
-| `frame_count`       | 2 to 16; still images refuse    |
-| `frame_duration_ms` | 20 or more; still images refuse |
+| Argument               | For a gif                       |
+| ---------------------- | ------------------------------- |
+| `format`               | `gif`                           |
+| `aspect_ratio`, `size` | none                            |
+| `resolution`           | `1K` or none                    |
+| `frame_count`          | 2 to 16; still images refuse    |
+| `frame_duration_ms`    | 20 or more; still images refuse |

@@ -65,9 +65,9 @@ Turned down as well is `jpeg`, the spelling OpenAI's models take: a caller says
 
 The shape of an image, said as its width to its height — `1:1`, `3:2`.
 
-Turned down is `size`, a width and a height in pixels, which is how a GPT Image
-model is asked. A caller names the shape and the resolution; which pixels those
-come to is the painter's answer, not theirs.
+A caller names the shape and the resolution, and which pixels those come to is
+the painter's answer. A GPT Image model can also be named a `size`, its exact
+width and height in pixels, in place of both.
 
 ## thinking
 

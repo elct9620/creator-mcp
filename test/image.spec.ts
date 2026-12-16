@@ -430,18 +430,61 @@ describe('image generation', () => {
 	});
 
 	// @behavior I-031
-	it.each([[{ aspect_ratio: '1:1' }], [{ resolution: '2K' }]])('should refuse a size for a gif: %o', async (asked) => {
-		const result = await createImage({ prompt: 'a spinning wheel', model: 'openai/gpt-image-2.6-flare', format: 'gif', ...asked });
+	it.each([[{ aspect_ratio: '1:1' }], [{ resolution: '2K' }], [{ size: '1024x1024' }]])(
+		'should refuse a size for a gif: %o',
+		async (asked) => {
+			const result = await createImage({ prompt: 'a spinning wheel', model: 'openai/gpt-image-2.6-flare', format: 'gif', ...asked });
 
-		expect(result.isError).toBe(true);
-		expect(generations).toHaveLength(0);
-	});
+			expect(result.isError).toBe(true);
+			expect(generations).toHaveLength(0);
+		},
+	);
 
 	// @behavior I-032
 	it('should ask for no size when it draws a gif', async () => {
 		await createImage({ prompt: 'a spinning wheel', model: 'openai/gpt-image-2.6-flare', format: 'gif' });
 
 		expect(generations[0].inputs).not.toHaveProperty('size');
+	});
+
+	// @behavior I-034
+	it.each(['openai/gpt-image-2.5-flare', 'openai/gpt-image-2.6-sunburst'])('should ask %s for the size named', async (model) => {
+		await createImage({ prompt: 'a red bicycle', model, size: '1920x1088' });
+
+		expect(generations[0].inputs).toMatchObject({ size: '1920x1088' });
+	});
+
+	// @behavior I-035
+	it.each(['google/nano-banana-3', 'google/nano-banana-2.1'])('should refuse a size for %s', async (model) => {
+		const result = await createImage({ prompt: 'a red bicycle', model, size: '1920x1088' });
+
+		expect(result.isError).toBe(true);
+		expect(generations).toHaveLength(0);
+	});
+
+	// A named resolution is refused even at the one a call falls back to, which
+	// only holds while the fallback is applied after the caller is heard.
+	// @behavior I-036
+	it.each([[{ aspect_ratio: '16:9' }], [{ resolution: '1K' }]])('should refuse a size named beside %o', async (asked) => {
+		const result = await createImage({ prompt: 'a red bicycle', model: 'openai/gpt-image-2.6-flare', size: '1920x1088', ...asked });
+
+		expect(result.isError).toBe(true);
+		expect(generations).toHaveLength(0);
+	});
+
+	// @behavior I-037
+	it.each([
+		['1920x1080', 'an edge not a multiple of 16'],
+		['3856x1296', 'an edge above 3840'],
+		['3840x1024', 'a shape further from square than 3:1'],
+		['512x512', 'fewer pixels than 655,360'],
+		['3840x2400', 'more pixels than 8,294,400'],
+		['wide', 'no width and height'],
+	])('should refuse %s, %s', async (size) => {
+		const result = await createImage({ prompt: 'a red bicycle', model: 'openai/gpt-image-2.6-flare', size });
+
+		expect(result.isError).toBe(true);
+		expect(generations).toHaveLength(0);
 	});
 
 	// Each model's limits are kept in a guide rather than on every argument, so

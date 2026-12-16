@@ -87,6 +87,7 @@ type Drawn = {
 	aspect_ratio?: string;
 	format?: string;
 	resolution: Resolution;
+	size?: string;
 	quality?: Quality;
 	background?: Background;
 	thinking?: Thinking;
@@ -106,6 +107,8 @@ type Painter = {
 	shapes: Partial<Record<AspectRatio, string>>;
 	/** Which of this tool's resolutions it can generate. */
 	resolutions: readonly Resolution[];
+	/** Whether it can be asked for a size in pixels in place of a shape and a resolution. */
+	sized: boolean;
 	/** Whether it can be asked how much to put into an image. */
 	quality: boolean;
 	/** Whether it can leave the background transparent. One that cannot paints it opaque. */
@@ -166,6 +169,21 @@ const GPT_IMAGE_SIZES: Record<'1K' | '2K' | '4K', Record<(typeof COMMON_ASPECT_R
 };
 
 /**
+ * What a size named in pixels must keep to, as the GPT Image models, the only
+ * ones asked for one, document it. Each limit is its own sentence so a refusal
+ * names the one that was broken.
+ */
+const whatSizeBreaks = (size: string) => {
+	const [, width, height] = (/^(\d+)x(\d+)$/.exec(size) ?? []).map(Number);
+	if (!width || !height) return `${size} is not a size. Name it as WIDTHxHEIGHT, such as 1536x1024.`;
+	if (width % 16 || height % 16) return `${size} has an edge that is not a multiple of 16.`;
+	if (Math.max(width, height) > 3840) return `${size} has an edge longer than 3840.`;
+	if (Math.max(width, height) > 3 * Math.min(width, height)) return `${size} is further from square than 3:1.`;
+	if (width * height < 655_360) return `${size} is fewer than 655,360 pixels.`;
+	if (width * height > 8_294_400) return `${size} is more than 8,294,400 pixels.`;
+};
+
+/**
  * Every GPT Image model is asked for a size in pixels rather than a shape, and
  * one named no shape is drawn at `1:1`, the cheapest at any resolution. A gif is
  * asked for no size: through the binding every size named for one is refused,
@@ -175,14 +193,16 @@ const GPT_IMAGE: Painter = {
 	formats: { jpg: 'jpeg', png: 'png', webp: 'webp' },
 	shapes: alike(COMMON_ASPECT_RATIOS),
 	resolutions: ['1K', '2K', '4K'],
+	sized: true,
 	quality: true,
 	transparent: true,
-	request: ({ prompt, aspect_ratio, format, resolution, quality, background, thinking, frame_count, frame_duration_ms }) => ({
+	request: ({ prompt, aspect_ratio, format, resolution, size, quality, background, thinking, frame_count, frame_duration_ms }) => ({
 		prompt,
 		size:
 			format === 'gif'
 				? undefined
-				: GPT_IMAGE_SIZES[resolution as keyof typeof GPT_IMAGE_SIZES][(aspect_ratio ?? '1:1') as (typeof COMMON_ASPECT_RATIOS)[number]],
+				: (size ??
+					GPT_IMAGE_SIZES[resolution as keyof typeof GPT_IMAGE_SIZES][(aspect_ratio ?? '1:1') as (typeof COMMON_ASPECT_RATIOS)[number]]),
 		output_format: format,
 		quality,
 		background,
@@ -207,6 +227,7 @@ const NANO_BANANA_2: Painter = {
 	formats: alike(['jpg', 'png']),
 	shapes: alike(COMMON_ASPECT_RATIOS),
 	resolutions: ['1K', '2K', '4K'],
+	sized: false,
 	quality: false,
 	transparent: false,
 	request: ({ prompt, aspect_ratio, format, resolution }) => ({ prompt, aspect_ratio, output_format: format, resolution }),
@@ -217,6 +238,7 @@ const PAINTERS: Record<Model, Painter> = {
 		formats: alike(['jpg', 'png', 'webp']),
 		shapes: alike(COMMON_ASPECT_RATIOS),
 		resolutions: ['1K', '2K', '4K'],
+		sized: false,
 		quality: false,
 		transparent: false,
 		request: ({ prompt, aspect_ratio, format, resolution }) => ({ prompt, aspect_ratio, output_format: format, image_size: resolution }),
@@ -227,6 +249,7 @@ const PAINTERS: Record<Model, Painter> = {
 		formats: alike(['jpg', 'png']),
 		shapes: alike(COMMON_ASPECT_RATIOS),
 		resolutions: ['1K'],
+		sized: false,
 		quality: false,
 		transparent: false,
 		request: ({ prompt, aspect_ratio, format, resolution }) => ({ prompt, aspect_ratio, output_format: format, resolution }),
@@ -236,6 +259,7 @@ const PAINTERS: Record<Model, Painter> = {
 		formats: alike(['jpg', 'png']),
 		shapes: alike(ASPECT_RATIOS),
 		resolutions: ['1K', '2K', '4K', '8K'],
+		sized: false,
 		quality: false,
 		transparent: true,
 		thinking: { levels: ['medium', 'high'], default: 'medium' },
@@ -267,8 +291,11 @@ const inputSchema = z.object({
 	format: z.enum(FORMATS).optional().describe('The encoding the image is stored in. A gif is animated.'),
 	resolution: z
 		.enum(RESOLUTIONS)
-		.default(DEFAULT_RESOLUTION)
-		.describe('How large the image is: about a million pixels at 1K and four million at 2K, whichever model draws it.'),
+		.optional()
+		.describe(
+			`How large the image is: about a million pixels at 1K and four million at 2K, whichever model draws it. ${DEFAULT_RESOLUTION} unless named.`,
+		),
+	size: z.string().optional().describe('The exact width and height in pixels, as WIDTHxHEIGHT, in place of aspect_ratio and resolution.'),
 	quality: z.enum(QUALITIES).optional().describe('How much goes into the image.'),
 	background: z.enum(BACKGROUNDS).optional().describe('Whether the background is left transparent or painted opaque.'),
 	thinking: z.enum(THINKING_LEVELS).optional().describe('How much the model works out before it draws.'),
@@ -300,9 +327,22 @@ type Asked = Omit<z.infer<typeof inputSchema>, 'model' | 'name'>;
  */
 const refuseWhatItCannotDo = (
 	model: Model,
-	{ aspect_ratio, format, resolution, quality, background, thinking, frame_count, frame_duration_ms }: Asked,
+	{ aspect_ratio, format, resolution, size, quality, background, thinking, frame_count, frame_duration_ms }: Asked,
 ) => {
 	const painter = PAINTERS[model];
+
+	// A size and a shape or a resolution would each say how large the image is;
+	// rather than pick which to believe, the tool asks for one of them.
+	if (size !== undefined && (aspect_ratio !== undefined || resolution !== undefined))
+		throw new Error('A size already says the shape and the resolution. Name either `size`, or `aspect_ratio` and `resolution`.');
+
+	if (size !== undefined && !painter.sized)
+		throw new Error(
+			`${model} cannot be asked for a size. Name \`aspect_ratio\` and \`resolution\` instead, or generate with ${modelsThat((p) => p.sized)}.`,
+		);
+
+	const broken = size === undefined ? undefined : whatSizeBreaks(size);
+	if (broken) throw new Error(broken);
 
 	if (format !== undefined && painter.formats[format] === undefined)
 		throw new Error(`${model} cannot store ${format}. It stores ${Object.keys(painter.formats).join(', ')}.`);
@@ -310,7 +350,7 @@ const refuseWhatItCannotDo = (
 	if (aspect_ratio !== undefined && painter.shapes[aspect_ratio] === undefined)
 		throw new Error(`${model} cannot draw ${aspect_ratio}. It draws ${Object.keys(painter.shapes).join(', ')}.`);
 
-	if (!painter.resolutions.includes(resolution))
+	if (resolution !== undefined && !painter.resolutions.includes(resolution))
 		throw new Error(`${model} cannot generate ${resolution}. It generates ${painter.resolutions.join(', ')}.`);
 
 	if (quality !== undefined && !painter.quality)
@@ -342,11 +382,12 @@ const refuseWhatItCannotDo = (
 		);
 
 	// A gif's size is the model's own: every size named for one has been refused
-	// through the binding. The smallest resolution, which every call carries when
-	// none is named, is let through as the nearest to what it draws.
-	if (format === 'gif' && aspect_ratio !== undefined) throw new Error('A gif is drawn at a size the model chooses. Drop `aspect_ratio`.');
+	// through the binding. The smallest resolution is let through as the nearest
+	// to what it draws.
+	if (format === 'gif' && (aspect_ratio !== undefined || size !== undefined))
+		throw new Error('A gif is drawn at a size the model chooses. Drop `aspect_ratio` and `size`.');
 
-	if (format === 'gif' && resolution !== DEFAULT_RESOLUTION)
+	if (format === 'gif' && resolution !== undefined && resolution !== DEFAULT_RESOLUTION)
 		throw new Error(`A gif is drawn at a size the model chooses. Drop \`resolution\`, or name ${DEFAULT_RESOLUTION}.`);
 };
 
@@ -369,6 +410,7 @@ export const registerCreateImage = (server: McpServer, ai: Ai, backup: Backup | 
 				...asked,
 				aspect_ratio: asked.aspect_ratio && painter.shapes[asked.aspect_ratio],
 				format: asked.format && painter.formats[asked.format],
+				resolution: asked.resolution ?? DEFAULT_RESOLUTION,
 				quality: painter.quality ? (asked.quality ?? DEFAULT_QUALITY) : undefined,
 				thinking: painter.thinking && (asked.thinking ?? painter.thinking.default),
 				frame_count: animated ? (asked.frame_count ?? DEFAULT_FRAME_COUNT) : undefined,
