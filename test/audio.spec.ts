@@ -169,15 +169,19 @@ describe('audio generation', () => {
 	});
 
 	// @behavior AU-004
-	it('should ask eleven-v3 in its own words when it is the model', async () => {
-		await createAudio({ text: 'the tide is turning', model: 'elevenlabs/eleven-v3', voice: 'JBFqnCBsd6RMkjVDRZzb', format: 'mp3' });
+	it.each(['elevenlabs/eleven-v3', 'elevenlabs/eleven-multilingual-v2', 'elevenlabs/eleven-turbo-v2-5', 'elevenlabs/eleven-flash-v2-5'])(
+		'should ask %s in its own words when it is the model',
+		async (model) => {
+			await createAudio({ text: 'the tide is turning', model, voice: 'JBFqnCBsd6RMkjVDRZzb', format: 'mp3', speed: 1.2 });
 
-		expect(generations[0].inputs).toStrictEqual({
-			text: 'the tide is turning',
-			voice_id: 'JBFqnCBsd6RMkjVDRZzb',
-			output_format: 'mp3_44100_128',
-		});
-	});
+			expect(generations[0].inputs).toStrictEqual({
+				text: 'the tide is turning',
+				voice_id: 'JBFqnCBsd6RMkjVDRZzb',
+				output_format: 'mp3_44100_128',
+				voice_settings: { speed: 1.2 },
+			});
+		},
+	);
 
 	// @behavior AU-005
 	it('should carry the link as given when the model answers', async () => {
@@ -344,37 +348,21 @@ describe('audio generation', () => {
 		expect(generations).toHaveLength(0);
 	});
 
-	// @behavior AU-019
-	it('should refuse a speed the model cannot vary', async () => {
-		const result = await createAudio({
-			text: 'the tide is turning',
-			model: 'elevenlabs/eleven-v3',
-			voice: 'JBFqnCBsd6RMkjVDRZzb',
-			speed: 1.5,
-		});
-
-		expect(result.isError).toBe(true);
-		expect(generations).toHaveLength(0);
-	});
-
 	// Speed 1 is what this model does anyway, so the request is already met and
 	// the key is simply not among what it is asked.
 	// @behavior AU-020
 	it('should speak without a speed when a model that cannot vary is asked for no change', async () => {
-		await createAudio({ text: 'the tide is turning', model: 'elevenlabs/eleven-v3', voice: 'JBFqnCBsd6RMkjVDRZzb', speed: 1 });
+		await keepingCopies();
+		await createAudio({ text: 'the tide is turning', model: 'google/gemini-3.8-flash-tts', speed: 1 });
 
-		expect(generations[0].inputs).toStrictEqual({ text: 'the tide is turning', voice_id: 'JBFqnCBsd6RMkjVDRZzb' });
+		expect(generations[0].inputs).toStrictEqual({ text: 'the tide is turning' });
 	});
 	// The refusal exists so the caller can ask again, which it can only do if
 	// the reason reaches it. `isError` alone would leave it guessing.
 	// @behavior AU-021
 	it('should say the way out when it refuses', async () => {
-		const result = await createAudio({
-			text: 'the tide is turning',
-			model: 'elevenlabs/eleven-v3',
-			voice: 'JBFqnCBsd6RMkjVDRZzb',
-			speed: 1.5,
-		});
+		await keepingCopies();
+		const result = await createAudio({ text: 'the tide is turning', model: 'google/gemini-3.8-flash-tts', speed: 1.5 });
 
 		expect(textIn(result.content)).toMatchObject({ text: expect.stringContaining('Drop `speed`') });
 	});
@@ -388,9 +376,9 @@ describe('audio generation', () => {
 		const properties = tools.find(({ name }) => name === 'create_audio')?.inputSchema.properties as
 			Record<string, { description?: string }> | undefined;
 
-		expect(properties?.voice.description).toContain('elevenlabs/eleven-v3 takes an ElevenLabs voice ID, and requires one');
-		expect(properties?.format.description).toContain('elevenlabs/eleven-v3 stores only mp3 or opus');
-		expect(properties?.speed.description).toContain('Only openai/tts-1 can vary it');
+		expect(properties?.voice.description).toContain('The ElevenLabs models take an ElevenLabs voice ID, and require one');
+		expect(properties?.format.description).toContain('The ElevenLabs models store only mp3 or opus');
+		expect(properties?.speed.description).toContain('the ElevenLabs models between 0.7 and 1.2');
 		expect(properties?.voice.description).toContain('The Gemini models name one of');
 		expect(properties?.format.description).toContain('The Gemini models store only wav');
 	});
@@ -399,12 +387,15 @@ describe('audio generation', () => {
 	// speaker beside every other per-model limit, so a model with a different
 	// range would be described by its own entry rather than by this schema.
 	// @behavior AU-023
-	it('should refuse a speed outside the range the model reaches', async () => {
-		const result = await createAudio({ text: 'the tide is turning', model: 'openai/tts-1', speed: 5 });
+	it.each([[{ model: 'openai/tts-1', speed: 5 }], [{ model: 'elevenlabs/eleven-flash-v2-5', voice: 'JBFqnCBsd6RMkjVDRZzb', speed: 1.5 }]])(
+		'should refuse a speed outside the range the model reaches: %o',
+		async (asked) => {
+			const result = await createAudio({ text: 'the tide is turning', ...asked });
 
-		expect(result.isError).toBe(true);
-		expect(generations).toHaveLength(0);
-	});
+			expect(result.isError).toBe(true);
+			expect(generations).toHaveLength(0);
+		},
+	);
 
 	// Which shape an answer comes in decides the reply, whatever model gave it,
 	// so these name a model that has so far always answered with a link.
@@ -462,7 +453,13 @@ describe('audio generation', () => {
 			tools.find(({ name }) => name === 'create_audio')?.inputSchema.properties as Record<string, { enum?: string[]; default?: string }>
 		)?.model;
 
-		expect(model?.enum).toStrictEqual(['openai/tts-1', 'elevenlabs/eleven-v3']);
+		expect(model?.enum).toStrictEqual([
+			'openai/tts-1',
+			'elevenlabs/eleven-v3',
+			'elevenlabs/eleven-multilingual-v2',
+			'elevenlabs/eleven-turbo-v2-5',
+			'elevenlabs/eleven-flash-v2-5',
+		]);
 		expect(model?.default).toBe('openai/tts-1');
 	});
 

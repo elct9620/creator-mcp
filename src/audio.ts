@@ -5,7 +5,15 @@ import { named } from './named';
 import { carriedFrom, linkFrom, storedEncodingOf } from './stored';
 
 /** The models this tool speaks with. */
-const MODELS = ['openai/tts-1', 'elevenlabs/eleven-v3', 'google/gemini-3.8-flash-tts', 'google/gemini-3.8-flash-lite-tts'] as const;
+const MODELS = [
+	'openai/tts-1',
+	'elevenlabs/eleven-v3',
+	'elevenlabs/eleven-multilingual-v2',
+	'elevenlabs/eleven-turbo-v2-5',
+	'elevenlabs/eleven-flash-v2-5',
+	'google/gemini-3.8-flash-tts',
+	'google/gemini-3.8-flash-lite-tts',
+] as const;
 
 /**
  * Chosen for how it sounds rather than for what it costs: its Mandarin comes
@@ -116,6 +124,20 @@ const GEMINI: Speaker = {
 	request: ({ text, voice }) => ({ text, voice }),
 };
 
+/** Every ElevenLabs model takes the same words; they differ in what they cost and how they sound. The speed rides inside `voice_settings`. */
+const ELEVENLABS: Speaker = {
+	limit: 10000,
+	voice: 'required',
+	formats: { mp3: 'mp3_44100_128', opus: 'opus_48000_128' },
+	speed: { min: 0.7, max: 1.2 },
+	request: ({ text, voice, format, speed }) => ({
+		text,
+		voice_id: voice,
+		output_format: format,
+		voice_settings: speed === undefined ? undefined : { speed },
+	}),
+};
+
 const SPEAKERS: Record<Model, Speaker> = {
 	'openai/tts-1': {
 		limit: 4096,
@@ -125,13 +147,10 @@ const SPEAKERS: Record<Model, Speaker> = {
 		speed: { min: 0.25, max: 4 },
 		request: ({ text, voice, format, speed }) => ({ text, voice, response_format: format, speed }),
 	},
-	'elevenlabs/eleven-v3': {
-		limit: 10000,
-		voice: 'required',
-		formats: { mp3: 'mp3_44100_128', opus: 'opus_48000_128' },
-		speed: false,
-		request: ({ text, voice, format }) => ({ text, voice_id: voice, output_format: format }),
-	},
+	'elevenlabs/eleven-v3': ELEVENLABS,
+	'elevenlabs/eleven-multilingual-v2': ELEVENLABS,
+	'elevenlabs/eleven-turbo-v2-5': ELEVENLABS,
+	'elevenlabs/eleven-flash-v2-5': ELEVENLABS,
 	'google/gemini-3.8-flash-tts': GEMINI,
 	'google/gemini-3.8-flash-lite-tts': GEMINI,
 };
@@ -154,11 +173,13 @@ const inputSchemaFor = (keeping: boolean) => {
 			.enum(models as unknown as typeof MODELS)
 			.default(keeping ? DEFAULT_MODEL : DEFAULT_MODEL_WITHOUT_COPIES)
 			.describe(
-				keeping
+				(keeping
 					? 'The model to speak with. google/gemini-3.8-flash-lite-tts sounds closest to Mandarin as spoken in Taiwan, and ' +
-							'google/gemini-3.8-flash-tts pronounces most exactly at a higher price. openai/tts-1 is charged by the character ' +
-							'where the Gemini models are charged by the second, which makes it the cheapest for Chinese.'
-					: 'The model to speak with. openai/tts-1 is charged by the character, which makes it the cheapest for Chinese.',
+						'google/gemini-3.8-flash-tts pronounces most exactly at a higher price. openai/tts-1 is charged by the character ' +
+						'where the Gemini models are charged by the second, which makes it the cheapest for Chinese. '
+					: 'The model to speak with. openai/tts-1 is charged by the character, which makes it the cheapest for Chinese. ') +
+					'Of the ElevenLabs models, elevenlabs/eleven-flash-v2-5 and elevenlabs/eleven-turbo-v2-5 cost half as much per character ' +
+					'as elevenlabs/eleven-v3 and elevenlabs/eleven-multilingual-v2, and elevenlabs/eleven-v3 is the most expressive.',
 			),
 		voice: z
 			.string()
@@ -166,13 +187,19 @@ const inputSchemaFor = (keeping: boolean) => {
 			.describe(
 				'Which voice speaks. openai/tts-1 names one of alloy, echo, fable, onyx, nova or shimmer. ' +
 					`The Gemini models name one of ${GEMINI.voices?.join(', ')}. ` +
-					'elevenlabs/eleven-v3 takes an ElevenLabs voice ID, and requires one.',
+					'The ElevenLabs models take an ElevenLabs voice ID, and require one.',
 			),
 		format: z
 			.enum(FORMATS)
 			.optional()
-			.describe('The encoding the audio is in. elevenlabs/eleven-v3 stores only mp3 or opus. The Gemini models store only wav.'),
-		speed: z.number().optional().describe('How fast the voice speaks. Only openai/tts-1 can vary it, between 0.25 and 4.'),
+			.describe('The encoding the audio is in. The ElevenLabs models store only mp3 or opus. The Gemini models store only wav.'),
+		speed: z
+			.number()
+			.optional()
+			.describe(
+				'How fast the voice speaks. openai/tts-1 varies it between 0.25 and 4, the ElevenLabs models between 0.7 and 1.2, ' +
+					'and the Gemini models cannot vary it.',
+			),
 		name: nameAsked,
 	});
 };

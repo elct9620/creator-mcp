@@ -6,8 +6,9 @@ back.
 More than one model speaks here, and they do not agree on words. OpenAI names a
 voice `voice` and ElevenLabs `voice_id`; OpenAI calls the stored encoding
 `response_format` and takes `mp3`, ElevenLabs calls it `output_format` and takes
-`mp3_44100_128`, and a Gemini model cannot be asked for one at all; only
-`openai/tts-1` can be asked to speak faster. So the tool keeps a vocabulary of
+`mp3_44100_128`, and a Gemini model cannot be asked for one at all; OpenAI
+takes a `speed` from 0.25 to 4, ElevenLabs one from 0.7 to 1.2 inside
+`voice_settings`, and a Gemini model none. So the tool keeps a vocabulary of
 its own and every model states how much of it it answers to, translating at the
 moment the request is made.
 
@@ -25,8 +26,17 @@ is not the cheapest. `openai/tts-1` is charged by the character of text and a
 Gemini model by the second of audio, so for Chinese, which packs much into
 each second, `openai/tts-1` costs about half as much; a caller who would rather
 pay less names it. Whichever model is the default has to be one that can be
-asked with text alone — a voice is `elevenlabs/eleven-v3`'s to require, not this
+asked with text alone — a voice is an ElevenLabs model's to require, not this
 tool's to invent.
+
+The ElevenLabs models are asked alike — a voice they require, mp3 or opus, at
+most 10,000 characters, a speed from 0.7 to 1.2 — and differ in what they cost
+and how they sound. `elevenlabs/eleven-flash-v2-5` and
+`elevenlabs/eleven-turbo-v2-5` are charged half of what
+`elevenlabs/eleven-v3` and `elevenlabs/eleven-multilingual-v2` are per
+character, and v3 is the most expressive. Asked for its slowest and fastest,
+flash has spoken the same sentence in 4.8 and 2.8 seconds, so the speed is
+heard, not only accepted.
 
 The Gemini models only ever hand their audio over in the answer, and audio
 handed over reaches a caller only through a deployment's copy. A deployment
