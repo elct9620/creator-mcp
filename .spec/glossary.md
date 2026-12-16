@@ -43,7 +43,7 @@ call, a speaker is what this application knows about that model.
 
 Who is speaking. Every model asks for one, and they do not ask alike:
 `openai/tts-1` and the Gemini models each draw from a closed set of names they
-were trained with, `elevenlabs/eleven-v3` takes an identifier from an open
+were trained with, an ElevenLabs model takes an identifier from an open
 library and has no default to fall back on.
 
 Turned down as words a caller has to say: `voice_id`, the ElevenLabs spelling.
@@ -68,6 +68,24 @@ The shape of an image, said as its width to its height — `1:1`, `3:2`.
 Turned down is `size`, a width and a height in pixels, which is how a GPT Image
 model is asked. A caller names the shape and the resolution; which pixels those
 come to is the painter's answer, not theirs.
+
+## thinking
+
+How much a model works out before it draws — `low`, `medium` or `high`.
+
+Turned down are `complexity`, OpenAI's word, and `thinking_level`, Google's:
+both name the same choice for different models, and a caller names it once.
+Which levels a model takes, and which it is asked for when none is named, is
+the painter's answer.
+
+## frames
+
+The pictures an animated image is made of, asked for as `frame_count` and
+`frame_duration_ms` — how many, and how long each is shown.
+
+These keep OpenAI's spelling because it is already the plainest: each says what
+is counted and in what unit, and a shorter word such as `duration` would leave
+the unit to be guessed.
 
 ## backup
 

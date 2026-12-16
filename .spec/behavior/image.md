@@ -18,16 +18,24 @@ model states how much of it it answers to — a painter, in the glossary's words
 — translating at the moment the request is made. The point of it is that a
 caller says `aspect_ratio`, `format` and `resolution` whichever model generates.
 
-A GPT Image model draws at `1024x1024`, `1024x1536` or `1536x1024`, and a
-caller reaches them by naming `1:1`, `2:3` or `3:2` at `1K`. What a caller needs
-is an image of the right shape and size, and those two words already say it; a
-size in pixels would be one model's spelling reaching the caller. OpenAI
-documents other sizes, but Cloudflare's schema for these models admits those
-three alone, and the schema of the binding actually called is the one that
-bounds what can be asked for.
+A GPT Image model is reached by naming a shape and a resolution, as any other
+model is. What a caller needs is an image of the right shape and size, and those
+two words already say it; a size in pixels would be one model's spelling
+reaching the caller. A resolution stands for about as many pixels whichever
+model generates — `1K` about a million, `2K` about four million — so a caller
+choosing between models by these words gets images of about the same size: the
+width and height are the shape's, at that area, each a multiple of 16 as the
+model requires.
+
+`4K` is where a GPT Image model falls short: it draws at most 8,294,400 pixels,
+the area of `3840x2160`, so its `4K` is that many pixels at the shape asked for —
+`2880x2880` at `1:1`, where a nano banana model draws `4096x4096`. It draws no
+shape further from square than 3:1 either. A call to one naming no shape is
+drawn at `1:1`, the cheapest shape at any resolution, rather than leaving the
+size to the model.
 
 Editing an existing image is a tool of its own rather than part of this one, so
-the reference images a GPT Image model can take are no part of this vocabulary.
+the reference images a model can take are no part of this vocabulary.
 
 A call naming no model is generated with `google/nano-banana-2.1`. The same
 reason that picks the smallest resolution picks it: a caller who said nothing
@@ -37,7 +45,15 @@ one from `google/nano-banana-2`, and a quarter of one from
 `google/nano-banana-pro`. `google/nano-banana-2-lite` costs no more per output
 token, and it is not the default because it generates 1K alone — a default
 that quietly caps what can be asked for is a different thing from one that
-costs less.
+costs less. `google/nano-banana-3` costs the same per token as
+`google/nano-banana-2.1`; which of the two spends fewer tokens on an image is
+unmeasured, and a tie does not move the default.
+
+`google/nano-banana-3` draws everything the other nano banana models draw and
+more: four shapes further from square — `1:4`, `4:1`, `1:8` and `8:1` — `8K`,
+and a transparent background, which Google stores only as PNG. Its `8K` is
+taken on more than the schema's word: asked for it at 16:9, it has answered with
+an image 10880 pixels wide.
 
 Google documents nothing under the name `google/nano-banana-2.1`, so what it
 can be asked for is what Cloudflare's schema for it admits, and that is what
@@ -58,24 +74,42 @@ caller who said nothing has not asked to pay more. Left to `auto` the model
 decides from the prompt, so naming one is also what makes the same call answer
 the same way twice.
 
-The background a GPT Image model paints is the caller's to choose as well: left
-transparent or painted opaque, or left to the model when neither is named. A
-nano banana model cannot leave one transparent, so asking it for an opaque
-background asks for what it already paints: that is let through, and nothing
-about the background is sent. Transparency needs an encoding that can hold it,
-and jpg cannot, so a transparent background stored as jpg is refused whichever
-model is named.
+The newest models can also be asked how much to think before they draw —
+`thinking`, at `low`, `medium` or `high`. OpenAI calls it `complexity` and
+Google `thinking_level`; the older models have no such word. A call naming none
+is sent the level the model's maker documents as its own: `high` for a GPT Image
+2.6 model, which costs nothing more, and `medium` for `google/nano-banana-3`,
+which is also the least the binding admits — Google's `minimal` is refused by it.
+Naming one is what makes the same call answer the same way twice.
+
+A GPT Image 2.6 model can draw an animated gif as well: a number of frames,
+from 2 to 16, each shown for a number of milliseconds, at least 20. A call naming
+neither is sent OpenAI's own 9 frames of 200 milliseconds. A still has no
+frames, so naming either for any other encoding is refused. A gif's frame size
+cannot be asked through the binding — every size named has been refused, and
+left to the model it draws `512x512` — so a gif is asked for no size: a shape
+named for one is refused, and of the resolutions only `1K`, the smallest and the
+one every call carries when none is named, is let through.
+
+The background a GPT Image model or `google/nano-banana-3` paints is the
+caller's to choose as well: left transparent or painted opaque, or left to the
+model when neither is named. The other nano banana models cannot leave one
+transparent, so asking them for an opaque background asks for what they already
+paint: that is let through, and nothing about the background is sent.
+Transparency needs an encoding that can hold it, and jpg cannot, so a
+transparent background stored as jpg is refused whichever model is named. A gif
+can hold it, and has been answered with one.
 
 A request the chosen model cannot honour is refused before it is sent, because
 the alternative is an image that quietly is not what was asked for: an encoding
 that fell back to the model's own, a shape or a resolution the model never had,
-a quality it ignored, a background painted over. `google/nano-banana-2`,
-`google/nano-banana-2.1` and `google/nano-banana-2-lite` do not store webp,
-`google/nano-banana-2-lite` generates 1K alone, a GPT Image model draws `1:1`,
-`2:3` and `3:2` alone, at 1K, and a nano banana model cannot be asked for a quality or a transparent
-background. What the schema cannot state and a description can only advise,
-the call itself enforces, and each refusal names the way out so a caller can
-ask again rather than only be told no.
+a quality or a level of thinking it ignored, a background painted over, frames
+that never move. Each refusal names the way out — what the model can do
+instead, or, where it can do nothing of the kind, every model that could — so a
+caller can ask again rather than only be told no. Those models are read from
+what each model is recorded as able to do, so one added later is offered
+without the sentence being rewritten. What the schema cannot state and a
+description can only advise, the call itself enforces.
 
 The format a caller asks for is not a promise about the stored image —
 one asked for as PNG has come back stored as JPEG — so what the reply says
@@ -306,3 +340,67 @@ long the link stands as well as where it points.
 | Given | a transparent background stored as jpg       |
 | When  | `create_image` is called                     |
 | Then  | the call fails and nothing reaches the model |
+
+## `I-026` The thinking a caller names nothing for
+
+| Step  | Statement                                                                |
+| ----- | ------------------------------------------------------------------------ |
+| Given | a call naming no level of thinking, to a model that can be asked for one |
+| When  | `create_image` generates                                                 |
+| Then  | the model is asked for the level its maker documents as its own          |
+
+## `I-027` Thinking the model cannot be asked for
+
+| Step  | Statement                                                |
+| ----- | -------------------------------------------------------- |
+| Given | a level of thinking the chosen model cannot be asked for |
+| When  | `create_image` is called                                 |
+| Then  | the call fails and nothing reaches the model             |
+
+## `I-028` The shape a GPT Image model is named nothing for
+
+| Step  | Statement                                             |
+| ----- | ----------------------------------------------------- |
+| Given | a call to a GPT Image model naming no shape           |
+| When  | `create_image` generates                              |
+| Then  | the model is asked for `1:1` at the resolution's size |
+
+## `I-029` The frames a gif is named nothing for
+
+| Step  | Statement                                           |
+| ----- | --------------------------------------------------- |
+| Given | a gif, and a call naming no frames and no duration  |
+| When  | `create_image` generates                            |
+| Then  | the model is asked for 9 frames of 200 milliseconds |
+
+## `I-030` Frames for a still
+
+| Step  | Statement                                                       |
+| ----- | --------------------------------------------------------------- |
+| Given | a number of frames or a frame duration, for an encoding not gif |
+| When  | `create_image` is called                                        |
+| Then  | the call fails and nothing reaches the model                    |
+
+## `I-031` A size for a gif
+
+| Step  | Statement                                     |
+| ----- | --------------------------------------------- |
+| Given | a gif, and a shape or a resolution above `1K` |
+| When  | `create_image` is called                      |
+| Then  | the call fails and nothing reaches the model  |
+
+## `I-032` A gif is asked for no size
+
+| Step  | Statement                      |
+| ----- | ------------------------------ |
+| Given | a gif                          |
+| When  | `create_image` generates       |
+| Then  | the model is asked for no size |
+
+## `I-033` The tool says what each model can be asked
+
+| Step  | Statement                                                             |
+| ----- | --------------------------------------------------------------------- |
+| Given | an endpoint serving the tool                                          |
+| When  | a client lists the tools                                              |
+| Then  | `create_image` states on each argument which models accept what of it |

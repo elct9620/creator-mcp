@@ -14,8 +14,11 @@ const MODELS = [
 	'google/nano-banana-2',
 	'google/nano-banana-2.1',
 	'google/nano-banana-2-lite',
+	'google/nano-banana-3',
 	'openai/gpt-image-2.5-flare',
 	'openai/gpt-image-2.5-sunburst',
+	'openai/gpt-image-2.6-flare',
+	'openai/gpt-image-2.6-sunburst',
 ] as const;
 
 /**
@@ -28,11 +31,18 @@ const MODELS = [
  */
 const DEFAULT_MODEL = 'google/nano-banana-2.1';
 
-const ASPECT_RATIOS = ['1:1', '3:2', '2:3', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] as const;
-const FORMATS = ['jpg', 'png', 'webp'] as const;
-const RESOLUTIONS = ['1K', '2K', '4K'] as const;
+/** The shapes every model here draws; none is further from square than 3:1. */
+const COMMON_ASPECT_RATIOS = ['1:1', '3:2', '2:3', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] as const;
+const ASPECT_RATIOS = [...COMMON_ASPECT_RATIOS, '1:4', '4:1', '1:8', '8:1'] as const;
+const FORMATS = ['jpg', 'png', 'webp', 'gif'] as const;
+const RESOLUTIONS = ['1K', '2K', '4K', '8K'] as const;
 const QUALITIES = ['low', 'medium', 'high', 'xhigh', 'max', 'auto'] as const;
 const BACKGROUNDS = ['transparent', 'opaque'] as const;
+const THINKING_LEVELS = ['low', 'medium', 'high'] as const;
+
+/** OpenAI's own, sent rather than left unnamed so the same call answers the same way twice. */
+const DEFAULT_FRAME_COUNT = 9;
+const DEFAULT_FRAME_DURATION_MS = 200;
 
 /**
  * The smallest is the default because it is the cheapest, and a caller who
@@ -56,11 +66,13 @@ type Format = (typeof FORMATS)[number];
 type Resolution = (typeof RESOLUTIONS)[number];
 type Quality = (typeof QUALITIES)[number];
 type Background = (typeof BACKGROUNDS)[number];
+type Thinking = (typeof THINKING_LEVELS)[number];
 
 const MIME_TYPES: Record<Format, string> = {
 	jpg: 'image/jpeg',
 	png: 'image/png',
 	webp: 'image/webp',
+	gif: 'image/gif',
 };
 
 /** The same map read the other way: what a file holding this encoding is called. */
@@ -78,6 +90,9 @@ type Drawn = {
 	resolution: Resolution;
 	quality?: Quality;
 	background?: Background;
+	thinking?: Thinking;
+	frame_count?: number;
+	frame_duration_ms?: number;
 };
 
 /**
@@ -96,6 +111,8 @@ type Painter = {
 	quality: boolean;
 	/** Whether it can leave the background transparent. One that cannot paints it opaque. */
 	transparent: boolean;
+	/** The levels of thinking it can be asked for, and the one its maker documents as its own. */
+	thinking?: { levels: readonly Thinking[]; default: Thinking };
 	/** The request in the model's own vocabulary. */
 	request: (drawn: Drawn) => Record<string, unknown>;
 };
@@ -104,23 +121,83 @@ type Painter = {
 const alike = <Word extends string>(words: readonly Word[]) => Object.fromEntries(words.map((word) => [word, word])) as Record<Word, Word>;
 
 /**
- * Both GPT Image models are asked for a size in pixels, and Cloudflare's schema
- * admits three. Each is reached by the shape it has at `1K`, so a caller names
- * the image the way they would for any other model.
+ * The pixels a GPT Image model is asked for, by resolution and shape. Each is
+ * the shape at about the area the resolution stands for on a nano banana model
+ * — a million pixels at `1K`, four million at `2K` — with both sides a multiple
+ * of 16. `4K` is the most OpenAI draws, 8,294,400 pixels, the area of
+ * `3840x2160`, with no side longer than 3840.
+ */
+const GPT_IMAGE_SIZES: Record<'1K' | '2K' | '4K', Record<(typeof COMMON_ASPECT_RATIOS)[number], string>> = {
+	'1K': {
+		'1:1': '1024x1024',
+		'3:2': '1248x832',
+		'2:3': '832x1248',
+		'3:4': '880x1168',
+		'4:3': '1168x880',
+		'4:5': '912x1136',
+		'5:4': '1136x912',
+		'9:16': '768x1360',
+		'16:9': '1360x768',
+		'21:9': '1552x656',
+	},
+	'2K': {
+		'1:1': '2048x2048',
+		'3:2': '2496x1664',
+		'2:3': '1664x2496',
+		'3:4': '1760x2352',
+		'4:3': '2352x1760',
+		'4:5': '1824x2288',
+		'5:4': '2288x1824',
+		'9:16': '1536x2720',
+		'16:9': '2720x1536',
+		'21:9': '3120x1328',
+	},
+	'4K': {
+		'1:1': '2880x2880',
+		'3:2': '3520x2336',
+		'2:3': '2336x3520',
+		'3:4': '2480x3312',
+		'4:3': '3312x2480',
+		'4:5': '2560x3216',
+		'5:4': '3216x2560',
+		'9:16': '2160x3840',
+		'16:9': '3840x2160',
+		'21:9': '3824x1632',
+	},
+};
+
+/**
+ * Every GPT Image model is asked for a size in pixels rather than a shape, and
+ * one named no shape is drawn at `1:1`, the cheapest at any resolution. A gif is
+ * asked for no size: through the binding every size named for one is refused,
+ * and left alone it is drawn at `512x512`.
  */
 const GPT_IMAGE: Painter = {
 	formats: { jpg: 'jpeg', png: 'png', webp: 'webp' },
-	shapes: { '1:1': '1024x1024', '2:3': '1024x1536', '3:2': '1536x1024' },
-	resolutions: ['1K'],
+	shapes: alike(COMMON_ASPECT_RATIOS),
+	resolutions: ['1K', '2K', '4K'],
 	quality: true,
 	transparent: true,
-	request: ({ prompt, aspect_ratio, format, quality, background }) => ({
+	request: ({ prompt, aspect_ratio, format, resolution, quality, background, thinking, frame_count, frame_duration_ms }) => ({
 		prompt,
-		size: aspect_ratio,
+		size:
+			format === 'gif'
+				? undefined
+				: GPT_IMAGE_SIZES[resolution as keyof typeof GPT_IMAGE_SIZES][(aspect_ratio ?? '1:1') as (typeof COMMON_ASPECT_RATIOS)[number]],
 		output_format: format,
 		quality,
 		background,
+		complexity: thinking,
+		frame_count,
+		frame_duration_ms,
 	}),
+};
+
+/** The 2.6 models add an animated gif, and how much to plan before drawing, which costs nothing more and is `high` unless named. */
+const GPT_IMAGE_2_6: Painter = {
+	...GPT_IMAGE,
+	formats: { ...GPT_IMAGE.formats, gif: 'gif' },
+	thinking: { levels: THINKING_LEVELS, default: 'high' },
 };
 
 /**
@@ -129,7 +206,7 @@ const GPT_IMAGE: Painter = {
  */
 const NANO_BANANA_2: Painter = {
 	formats: alike(['jpg', 'png']),
-	shapes: alike(ASPECT_RATIOS),
+	shapes: alike(COMMON_ASPECT_RATIOS),
 	resolutions: ['1K', '2K', '4K'],
 	quality: false,
 	transparent: false,
@@ -139,7 +216,7 @@ const NANO_BANANA_2: Painter = {
 const PAINTERS: Record<Model, Painter> = {
 	'google/nano-banana-pro': {
 		formats: alike(['jpg', 'png', 'webp']),
-		shapes: alike(ASPECT_RATIOS),
+		shapes: alike(COMMON_ASPECT_RATIOS),
 		resolutions: ['1K', '2K', '4K'],
 		quality: false,
 		transparent: false,
@@ -149,15 +226,37 @@ const PAINTERS: Record<Model, Painter> = {
 	'google/nano-banana-2.1': NANO_BANANA_2,
 	'google/nano-banana-2-lite': {
 		formats: alike(['jpg', 'png']),
-		shapes: alike(ASPECT_RATIOS),
+		shapes: alike(COMMON_ASPECT_RATIOS),
 		resolutions: ['1K'],
 		quality: false,
 		transparent: false,
 		request: ({ prompt, aspect_ratio, format, resolution }) => ({ prompt, aspect_ratio, output_format: format, resolution }),
 	},
+	/** Google stores a transparent background only as PNG, which jpg's own refusal already keeps to. The binding admits no thinking below `medium`, which Google documents as its default. */
+	'google/nano-banana-3': {
+		formats: alike(['jpg', 'png']),
+		shapes: alike(ASPECT_RATIOS),
+		resolutions: ['1K', '2K', '4K', '8K'],
+		quality: false,
+		transparent: true,
+		thinking: { levels: ['medium', 'high'], default: 'medium' },
+		request: ({ prompt, aspect_ratio, format, resolution, background, thinking }) => ({
+			prompt,
+			aspect_ratio,
+			output_format: format,
+			resolution,
+			background,
+			thinking_level: thinking,
+		}),
+	},
 	'openai/gpt-image-2.5-flare': GPT_IMAGE,
 	'openai/gpt-image-2.5-sunburst': GPT_IMAGE,
+	'openai/gpt-image-2.6-flare': GPT_IMAGE_2_6,
+	'openai/gpt-image-2.6-sunburst': GPT_IMAGE_2_6,
 };
+
+/** The models that could honour what another refused, which is the way out a refusal names. */
+const modelsThat = (can: (painter: Painter) => boolean) => MODELS.filter((model) => can(PAINTERS[model])).join(', ');
 
 const inputSchema = z.object({
 	prompt: z.string().describe('What the image should show.'),
@@ -166,18 +265,33 @@ const inputSchema = z.object({
 		.default(DEFAULT_MODEL)
 		.describe(
 			'The model to generate with. Of the nano banana models, google/nano-banana-pro costs the most, then ' +
-				'google/nano-banana-2, then google/nano-banana-2.1 and google/nano-banana-2-lite. ' +
-				'Of the GPT Image models, openai/gpt-image-2.5-flare is the faster and openai/gpt-image-2.5-sunburst the more capable.',
+				'google/nano-banana-2, then google/nano-banana-2.1, google/nano-banana-3 and google/nano-banana-2-lite; ' +
+				'google/nano-banana-3 draws the most shapes and sizes and can leave the background transparent. ' +
+				'Of each pair of GPT Image models the flare one is the faster and the sunburst one the more capable; ' +
+				'the 2.6 models also draw animated gifs.',
 		),
-	aspect_ratio: z.enum(ASPECT_RATIOS).optional().describe('The shape of the image. The GPT Image models draw 1:1, 2:3 or 3:2 alone.'),
+	aspect_ratio: z
+		.enum(ASPECT_RATIOS)
+		.optional()
+		.describe(
+			'The shape of the image. Only google/nano-banana-3 draws 1:4, 4:1, 1:8 or 8:1. ' +
+				'A GPT Image model named no shape draws 1:1, and a gif takes none.',
+		),
 	format: z
 		.enum(FORMATS)
 		.optional()
-		.describe('The encoding the image is stored in. Only google/nano-banana-pro and the GPT Image models store webp.'),
+		.describe(
+			'The encoding the image is stored in. Only google/nano-banana-pro and the GPT Image models store webp, ' +
+				'and only the GPT Image 2.6 models store gif, which is animated.',
+		),
 	resolution: z
 		.enum(RESOLUTIONS)
 		.default(DEFAULT_RESOLUTION)
-		.describe('How large the generated image is. google/nano-banana-2-lite and the GPT Image models generate 1K alone.'),
+		.describe(
+			'How large the generated image is: about a million pixels at 1K and four million at 2K, whichever model draws it. ' +
+				'google/nano-banana-2-lite generates 1K alone, a GPT Image model draws at most 3840x2160 worth of pixels at 4K, ' +
+				'only google/nano-banana-3 generates 8K, and a gif is drawn at 1K alone.',
+		),
 	quality: z
 		.enum(QUALITIES)
 		.optional()
@@ -186,8 +300,29 @@ const inputSchema = z.object({
 		.enum(BACKGROUNDS)
 		.optional()
 		.describe(
-			'Whether the background is left transparent or painted opaque. Only the GPT Image models can leave it transparent, and not in jpg.',
+			'Whether the background is left transparent or painted opaque. Only the GPT Image models and google/nano-banana-3 ' +
+				'can leave it transparent, and not in jpg.',
 		),
+	thinking: z
+		.enum(THINKING_LEVELS)
+		.optional()
+		.describe(
+			'How much the model works out before it draws. Only the GPT Image 2.6 models, at any level and high when none is named, ' +
+				'and google/nano-banana-3, at medium or high and medium when none is named, can be asked.',
+		),
+	frame_count: z
+		.number()
+		.int()
+		.min(2)
+		.max(16)
+		.optional()
+		.describe(`How many frames a gif has, from 2 to 16. ${DEFAULT_FRAME_COUNT} when none is named.`),
+	frame_duration_ms: z
+		.number()
+		.int()
+		.min(20)
+		.optional()
+		.describe(`How many milliseconds each frame of a gif is shown, at least 20. ${DEFAULT_FRAME_DURATION_MS} when none is named.`),
 	name: nameAsked,
 });
 
@@ -203,15 +338,19 @@ type Asked = Omit<z.infer<typeof inputSchema>, 'model' | 'name'>;
  * A request the chosen model cannot honour is refused before it is sent,
  * because the alternative is an image that quietly is not what was asked for:
  * an encoding that fell back to the model's own, a shape or a resolution it
- * never had, a quality it ignored. Each refusal names the way out, so a caller
- * can ask again rather than only be told no.
+ * never had, a quality or a level of thinking it ignored, frames that never
+ * move. Each refusal names the way out, so a caller can ask again rather than
+ * only be told no.
  *
  * It is thrown from the call rather than declared in the schema, because the
  * constraint is per model and a tool's `inputSchema` is one JSON Schema object
  * with nowhere to put it. Thrown, it comes back as a tool error carrying the
  * sentence, which is the form that reaches the model that called.
  */
-const refuseWhatItCannotDo = (model: Model, { aspect_ratio, format, resolution, quality, background }: Asked) => {
+const refuseWhatItCannotDo = (
+	model: Model,
+	{ aspect_ratio, format, resolution, quality, background, thinking, frame_count, frame_duration_ms }: Asked,
+) => {
 	const painter = PAINTERS[model];
 
 	if (format !== undefined && painter.formats[format] === undefined)
@@ -224,16 +363,40 @@ const refuseWhatItCannotDo = (model: Model, { aspect_ratio, format, resolution, 
 		throw new Error(`${model} cannot generate ${resolution}. It generates ${painter.resolutions.join(', ')}.`);
 
 	if (quality !== undefined && !painter.quality)
-		throw new Error(`${model} cannot be asked for a quality. Drop \`quality\`, or generate with a GPT Image model.`);
+		throw new Error(`${model} cannot be asked for a quality. Drop \`quality\`, or generate with ${modelsThat((p) => p.quality)}.`);
+
+	if (thinking !== undefined && !painter.thinking)
+		throw new Error(
+			`${model} cannot be asked how much to think. Drop \`thinking\`, or generate with ${modelsThat((p) => p.thinking !== undefined)}.`,
+		);
+
+	if (thinking !== undefined && painter.thinking && !painter.thinking.levels.includes(thinking))
+		throw new Error(`${model} thinks at ${painter.thinking.levels.join(', ')} alone.`);
 
 	// Asking a model that always paints the background opaque for that same
 	// background is a request it already meets, so it is let through and dropped
 	// in translation rather than refused.
 	if (background === 'transparent' && !painter.transparent)
-		throw new Error(`${model} cannot leave the background transparent. Drop \`background\`, or generate with a GPT Image model.`);
+		throw new Error(
+			`${model} cannot leave the background transparent. Drop \`background\`, or generate with ${modelsThat((p) => p.transparent)}.`,
+		);
 
 	if (background === 'transparent' && format === 'jpg')
 		throw new Error('jpg cannot hold a transparent background. Store it as png or webp.');
+
+	if ((frame_count !== undefined || frame_duration_ms !== undefined) && format !== 'gif')
+		throw new Error(
+			`Only a gif has frames. Store it as gif with ${modelsThat((p) => p.formats.gif !== undefined)}, ` +
+				'or drop `frame_count` and `frame_duration_ms`.',
+		);
+
+	// A gif's size is the model's own: every size named for one has been refused
+	// through the binding. The smallest resolution, which every call carries when
+	// none is named, is let through as the nearest to what it draws.
+	if (format === 'gif' && aspect_ratio !== undefined) throw new Error('A gif is drawn at a size the model chooses. Drop `aspect_ratio`.');
+
+	if (format === 'gif' && resolution !== DEFAULT_RESOLUTION)
+		throw new Error(`A gif is drawn at a size the model chooses. Drop \`resolution\`, or name ${DEFAULT_RESOLUTION}.`);
 };
 
 export const registerCreateImage = (server: McpServer, ai: Ai, backup: Backup | undefined, options?: AiOptions) =>
@@ -250,11 +413,15 @@ export const registerCreateImage = (server: McpServer, ai: Ai, backup: Backup | 
 			refuseWhatItCannotDo(model, asked);
 
 			const painter = PAINTERS[model];
+			const animated = asked.format === 'gif';
 			const drawn = {
 				...asked,
 				aspect_ratio: asked.aspect_ratio && painter.shapes[asked.aspect_ratio],
 				format: asked.format && painter.formats[asked.format],
 				quality: painter.quality ? (asked.quality ?? DEFAULT_QUALITY) : undefined,
+				thinking: painter.thinking && (asked.thinking ?? painter.thinking.default),
+				frame_count: animated ? (asked.frame_count ?? DEFAULT_FRAME_COUNT) : undefined,
+				frame_duration_ms: animated ? (asked.frame_duration_ms ?? DEFAULT_FRAME_DURATION_MS) : undefined,
 			};
 			const answer = await ai.run(model, named(painter.request(drawn)), options);
 			const link = linkFrom(answer, 'image');

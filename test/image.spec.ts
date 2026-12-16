@@ -132,14 +132,29 @@ describe('image generation', () => {
 		],
 		['google/nano-banana-2-lite', { format: 'jpg', resolution: '1K' }, { output_format: 'jpg', resolution: '1K' }],
 		[
+			'google/nano-banana-3',
+			{ aspect_ratio: '8:1', format: 'png', resolution: '8K', background: 'transparent', thinking: 'high' },
+			{ aspect_ratio: '8:1', output_format: 'png', resolution: '8K', background: 'transparent', thinking_level: 'high' },
+		],
+		[
 			'openai/gpt-image-2.5-flare',
 			{ aspect_ratio: '3:2', format: 'jpg', resolution: '1K', quality: 'high', background: 'opaque' },
-			{ size: '1536x1024', output_format: 'jpeg', quality: 'high', background: 'opaque' },
+			{ size: '1248x832', output_format: 'jpeg', quality: 'high', background: 'opaque' },
 		],
 		[
 			'openai/gpt-image-2.5-sunburst',
-			{ aspect_ratio: '2:3', format: 'webp', quality: 'max', background: 'transparent' },
-			{ size: '1024x1536', output_format: 'webp', quality: 'max', background: 'transparent' },
+			{ aspect_ratio: '21:9', format: 'webp', resolution: '2K', quality: 'max', background: 'transparent' },
+			{ size: '3120x1328', output_format: 'webp', quality: 'max', background: 'transparent' },
+		],
+		[
+			'openai/gpt-image-2.6-flare',
+			{ aspect_ratio: '16:9', format: 'png', resolution: '4K', quality: 'xhigh', thinking: 'low' },
+			{ size: '3840x2160', output_format: 'png', quality: 'xhigh', complexity: 'low' },
+		],
+		[
+			'openai/gpt-image-2.6-sunburst',
+			{ format: 'gif', background: 'transparent', frame_count: 4, frame_duration_ms: 100 },
+			{ output_format: 'gif', quality: 'low', background: 'transparent', complexity: 'high', frame_count: 4, frame_duration_ms: 100 },
 		],
 	])('should ask %s in its own words when the caller gives generation options', async (model, asked, expected) => {
 		await createImage({ prompt: 'a red bicycle', model, ...asked });
@@ -291,16 +306,23 @@ describe('image generation', () => {
 	});
 
 	// @behavior I-019
-	it('should refuse a resolution the model cannot generate', async () => {
-		const result = await createImage({ prompt: 'a red bicycle', model: 'google/nano-banana-2-lite', resolution: '4K' });
+	it.each([
+		['google/nano-banana-2-lite', '4K'],
+		['google/nano-banana-2.1', '8K'],
+		['openai/gpt-image-2.6-flare', '8K'],
+	])('should refuse a resolution %s cannot generate', async (model, resolution) => {
+		const result = await createImage({ prompt: 'a red bicycle', model, resolution });
 
 		expect(result.isError).toBe(true);
 		expect(generations).toHaveLength(0);
 	});
 
 	// @behavior I-020
-	it('should refuse a shape the model cannot draw', async () => {
-		const result = await createImage({ prompt: 'a red bicycle', model: 'openai/gpt-image-2.5-flare', aspect_ratio: '16:9' });
+	it.each([
+		['openai/gpt-image-2.5-flare', '1:4'],
+		['google/nano-banana-2.1', '8:1'],
+	])('should refuse a shape %s cannot draw', async (model, aspect_ratio) => {
+		const result = await createImage({ prompt: 'a red bicycle', model, aspect_ratio });
 
 		expect(result.isError).toBe(true);
 		expect(generations).toHaveLength(0);
@@ -329,6 +351,15 @@ describe('image generation', () => {
 		expect(generations).toHaveLength(0);
 	});
 
+	// The way out a refusal names is every model that could honour the request,
+	// so a model added later is offered without the sentence being rewritten.
+	// @behavior I-023
+	it('should name the models that can leave the background transparent when it refuses one', async () => {
+		const result = await createImage({ prompt: 'a red bicycle', model: 'google/nano-banana-2', background: 'transparent' });
+
+		expect(textIn(result.content)).toMatchObject({ text: expect.stringContaining('google/nano-banana-3') });
+	});
+
 	// @behavior I-024
 	it('should ask for no background when a model that paints only opaque ones is asked for one', async () => {
 		const result = await createImage({ prompt: 'a red bicycle', model: 'google/nano-banana-2', background: 'opaque' });
@@ -348,5 +379,86 @@ describe('image generation', () => {
 
 		expect(result.isError).toBe(true);
 		expect(generations).toHaveLength(0);
+	});
+
+	// @behavior I-026
+	it.each([
+		['openai/gpt-image-2.6-flare', { complexity: 'high' }],
+		['google/nano-banana-3', { thinking_level: 'medium' }],
+	])('should ask %s for its own level of thinking when none is named', async (model, expected) => {
+		await createImage({ prompt: 'a red bicycle', model });
+
+		expect(generations[0].inputs).toMatchObject(expected);
+	});
+
+	// @behavior I-027
+	it.each([
+		['google/nano-banana-2.1', 'high'],
+		['openai/gpt-image-2.5-flare', 'high'],
+		['google/nano-banana-3', 'low'],
+	])('should refuse a level of thinking %s cannot be asked for', async (model, thinking) => {
+		const result = await createImage({ prompt: 'a red bicycle', model, thinking });
+
+		expect(result.isError).toBe(true);
+		expect(generations).toHaveLength(0);
+	});
+
+	// @behavior I-028
+	it.each([
+		['1K', '1024x1024'],
+		['2K', '2048x2048'],
+		['4K', '2880x2880'],
+	])('should ask a GPT Image model for 1:1 at %s when no shape is named', async (resolution, size) => {
+		await createImage({ prompt: 'a red bicycle', model: 'openai/gpt-image-2.5-flare', resolution });
+
+		expect(generations[0].inputs).toMatchObject({ size });
+	});
+
+	// @behavior I-029
+	it('should ask for 9 frames of 200 milliseconds when a gif names neither', async () => {
+		await createImage({ prompt: 'a spinning wheel', model: 'openai/gpt-image-2.6-flare', format: 'gif' });
+
+		expect(generations[0].inputs).toMatchObject({ frame_count: 9, frame_duration_ms: 200 });
+	});
+
+	// @behavior I-030
+	it.each([[{ format: 'png', frame_count: 4 }], [{ frame_duration_ms: 100 }]])('should refuse frames for a still: %o', async (asked) => {
+		const result = await createImage({ prompt: 'a spinning wheel', model: 'openai/gpt-image-2.6-flare', ...asked });
+
+		expect(result.isError).toBe(true);
+		expect(generations).toHaveLength(0);
+	});
+
+	// @behavior I-031
+	it.each([[{ aspect_ratio: '1:1' }], [{ resolution: '2K' }]])('should refuse a size for a gif: %o', async (asked) => {
+		const result = await createImage({ prompt: 'a spinning wheel', model: 'openai/gpt-image-2.6-flare', format: 'gif', ...asked });
+
+		expect(result.isError).toBe(true);
+		expect(generations).toHaveLength(0);
+	});
+
+	// @behavior I-032
+	it('should ask for no size when it draws a gif', async () => {
+		await createImage({ prompt: 'a spinning wheel', model: 'openai/gpt-image-2.6-flare', format: 'gif' });
+
+		expect(generations[0].inputs).not.toHaveProperty('size');
+	});
+
+	// A per-model limit cannot be stated in a JSON Schema whose type must be
+	// object, so the argument's own description is the only place a caller can
+	// read it, and nothing else in this suite would notice it going missing.
+	// @behavior I-033
+	it('should state what each model accepts on the arguments when a client lists the tools', async () => {
+		const { tools } = await client.listTools();
+		const properties = tools.find(({ name }) => name === 'create_image')?.inputSchema.properties as
+			Record<string, { description?: string }> | undefined;
+
+		expect(properties?.aspect_ratio.description).toContain('Only google/nano-banana-3 draws 1:4, 4:1, 1:8 or 8:1');
+		expect(properties?.format.description).toContain('only the GPT Image 2.6 models store gif');
+		expect(properties?.resolution.description).toContain('only google/nano-banana-3 generates 8K');
+		expect(properties?.background.description).toContain('Only the GPT Image models and google/nano-banana-3');
+		expect(properties?.thinking.description).toContain('google/nano-banana-3, at medium or high');
+		expect(properties?.frame_count.description).toContain('from 2 to 16');
+		expect(properties?.frame_duration_ms.description).toContain('at least 20');
 	});
 });

@@ -19,47 +19,78 @@ can hand it on, through the link to its copy.
 
 Generate an image from a prompt.
 
-| Argument       | Default                      | Accepts                                                                                                                                                                |
-| -------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `prompt`       | —                            | What the image should show. Required.                                                                                                                                  |
-| `model`        | `google/nano-banana-2.1`     | `google/nano-banana-pro`, `google/nano-banana-2`, `google/nano-banana-2.1`, `google/nano-banana-2-lite`, `openai/gpt-image-2.5-flare`, `openai/gpt-image-2.5-sunburst` |
-| `aspect_ratio` | the model's own              | `1:1`, `3:2`, `2:3`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9`; the GPT Image models draw `1:1`, `2:3` and `3:2` alone                                        |
-| `format`       | the model's own              | `jpg`, `png`, `webp`; only `google/nano-banana-pro` and the GPT Image models store `webp`                                                                              |
-| `resolution`   | `1K`                         | `1K`, `2K`, `4K`; `google/nano-banana-2-lite` and the GPT Image models generate `1K` alone                                                                             |
-| `quality`      | `low`, where it can be named | `low`, `medium`, `high`, `xhigh`, `max`, `auto`; only the GPT Image models take one                                                                                    |
-| `background`   | the model's own              | `transparent`, `opaque`; only the GPT Image models leave it transparent, and never as `jpg`                                                                            |
-| `name`         | the time of day alone        | What to call this file where the deployment [keeps copies](#backup), and offered only there. Up to 64 characters, and no slashes                                       |
+| Argument            | Default                                      | Accepts                                                                                                                                                                                                                                                       |
+| ------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prompt`            | —                                            | What the image should show. Required.                                                                                                                                                                                                                         |
+| `model`             | `google/nano-banana-2.1`                     | `google/nano-banana-pro`, `google/nano-banana-2`, `google/nano-banana-2.1`, `google/nano-banana-2-lite`, `google/nano-banana-3`, `openai/gpt-image-2.5-flare`, `openai/gpt-image-2.5-sunburst`, `openai/gpt-image-2.6-flare`, `openai/gpt-image-2.6-sunburst` |
+| `aspect_ratio`      | the model's own; `1:1` for a GPT Image model | `1:1`, `3:2`, `2:3`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9`, `1:4`, `4:1`, `1:8`, `8:1`                                                                                                                                                           |
+| `format`            | the model's own                              | `jpg`, `png`, `webp`, `gif`                                                                                                                                                                                                                                   |
+| `resolution`        | `1K`                                         | `1K`, `2K`, `4K`, `8K`                                                                                                                                                                                                                                        |
+| `quality`           | `low`, where it can be named                 | `low`, `medium`, `high`, `xhigh`, `max`, `auto`                                                                                                                                                                                                               |
+| `background`        | the model's own                              | `transparent`, `opaque`; never transparent as `jpg`                                                                                                                                                                                                           |
+| `thinking`          | the model's own, where it can be named       | `low`, `medium`, `high`                                                                                                                                                                                                                                       |
+| `frame_count`       | `9`, for a gif                               | `2` to `16`                                                                                                                                                                                                                                                   |
+| `frame_duration_ms` | `200`, for a gif                             | at least `20` milliseconds                                                                                                                                                                                                                                    |
+| `name`              | the time of day alone                        | What to call this file where the deployment [keeps copies](#backup), and offered only there. Up to 64 characters, and no slashes                                                                                                                              |
 
 Google's tiers run `google/nano-banana-pro`, `google/nano-banana-2`, then
-`google/nano-banana-2.1` and `google/nano-banana-2-lite` from dearest to
-cheapest; of the last two, only `google/nano-banana-2.1` generates above `1K`.
-Of the GPT Image models, `openai/gpt-image-2.5-flare` is the faster and
-`openai/gpt-image-2.5-sunburst` the more capable. What each costs on an account is on the Cloudflare dashboard.
+`google/nano-banana-2.1`, `google/nano-banana-3` and `google/nano-banana-2-lite`
+from dearest to cheapest per token. Of each pair of GPT Image models, the flare
+one is the faster and the sunburst one the more capable. What each costs on an
+account is on the Cloudflare dashboard.
+
+#### Image models
+
+Each model accepts only part of the arguments, and a request it cannot honour is
+refused with the way out. A resolution is about a million pixels at `1K`
+whichever model draws it; a GPT Image model's `4K` stops at 3840x2160 worth.
+
+| Model                                            | Formats                     | Resolutions              | Also takes                                                 |
+| ------------------------------------------------ | --------------------------- | ------------------------ | ---------------------------------------------------------- |
+| `google/nano-banana-pro`                         | `jpg`, `png`, `webp`        | `1K` to `4K`             | —                                                          |
+| `google/nano-banana-2`, `google/nano-banana-2.1` | `jpg`, `png`                | `1K` to `4K`             | —                                                          |
+| `google/nano-banana-2-lite`                      | `jpg`, `png`                | `1K`                     | —                                                          |
+| `google/nano-banana-3`                           | `jpg`, `png`                | `1K` to `8K`             | `1:4` to `8:1`, transparent, `thinking` `medium` or `high` |
+| GPT Image 2.5                                    | `jpg`, `png`, `webp`        | `1K` to `4K`             | `quality`, transparent                                     |
+| GPT Image 2.6                                    | `jpg`, `png`, `webp`, `gif` | `1K` to `4K`; a gif `1K` | `quality`, transparent, `thinking`, frames                 |
 
 ### `create_audio`
 
 Speak text aloud with a text-to-speech model.
 
-| Argument | Default                                                                        | Accepts                                                                                                                                                                                                                                      |
-| -------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `text`   | —                                                                              | What should be spoken, word for word. Required. How a model can be steered through it is in the [guides](#read_guide)                                                                                                                        |
-| `model`  | `google/gemini-3.8-flash-lite-tts`, or `openai/tts-1` where no copies are kept | `openai/tts-1`, `elevenlabs/eleven-v3`, and where the deployment [keeps copies](#backup), `google/gemini-3.8-flash-tts` and `google/gemini-3.8-flash-lite-tts`                                                                               |
-| `voice`  | the model's own                                                                | `alloy`, `echo`, `fable`, `onyx`, `nova`, `shimmer` for `openai/tts-1`; one of the 30 named in the tool's own schema, such as `Kore` or `Puck`, for the Gemini models; an ElevenLabs voice ID for `elevenlabs/eleven-v3`, which requires one |
-| `format` | the model's own                                                                | `mp3`, `opus`, `wav`, `aac`, `flac`; `elevenlabs/eleven-v3` stores only `mp3` and `opus`, the Gemini models only `wav`                                                                                                                       |
-| `speed`  | the model's own                                                                | `0.25` to `4`, and only `openai/tts-1` can vary it                                                                                                                                                                                           |
-| `name`   | the time of day alone                                                          | What to call this file where the deployment [keeps copies](#backup), and offered only there. Up to 64 characters, and no slashes                                                                                                             |
+| Argument | Default                                                                        | Accepts                                                                                                                                                                                                                                                             |
+| -------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`   | —                                                                              | What should be spoken, word for word. Required. How a model can be steered through it is in the [guides](#read_guide)                                                                                                                                               |
+| `model`  | `google/gemini-3.8-flash-lite-tts`, or `openai/tts-1` where no copies are kept | `openai/tts-1`, `elevenlabs/eleven-v3`, `elevenlabs/eleven-multilingual-v2`, `elevenlabs/eleven-turbo-v2-5`, `elevenlabs/eleven-flash-v2-5`, and where the deployment [keeps copies](#backup), `google/gemini-3.8-flash-tts` and `google/gemini-3.8-flash-lite-tts` |
+| `voice`  | the model's own                                                                | a voice name, or an ElevenLabs voice ID                                                                                                                                                                                                                             |
+| `format` | the model's own                                                                | `mp3`, `opus`, `wav`, `aac`, `flac`                                                                                                                                                                                                                                 |
+| `speed`  | the model's own                                                                | a multiple of the model's own pace                                                                                                                                                                                                                                  |
+| `name`   | the time of day alone                                                          | What to call this file where the deployment [keeps copies](#backup), and offered only there. Up to 64 characters, and no slashes                                                                                                                                    |
 
 `google/gemini-3.8-flash-lite-tts` speaks Mandarin closest to how people in
 Taiwan do, and `google/gemini-3.8-flash-tts` pronounces most exactly at a higher
 price. `openai/tts-1` is charged by the character where the Gemini models are
 charged by the second, so it is the cheapest for Chinese. The Gemini models
-only ever hand their audio over in the answer, so they are offered only where a
+only ever hand their audio over in the answer. They are offered only where a
 copy can be kept to link to it.
 
 An argument is named for what the caller is choosing, never for what one model
 happens to call it; each model is asked in its own words at the moment the
 request is made. A request the chosen model cannot honour is refused before it
 is sent, and the refusal names what would let the call through.
+
+#### Audio models
+
+Each model takes its own voices, encodings and pace. Of the ElevenLabs models,
+`elevenlabs/eleven-flash-v2-5` and `elevenlabs/eleven-turbo-v2-5` cost half as
+much per character as `elevenlabs/eleven-v3` and
+`elevenlabs/eleven-multilingual-v2`.
+
+| Model             | Voice                                               | Formats       | Speed          |
+| ----------------- | --------------------------------------------------- | ------------- | -------------- |
+| `openai/tts-1`    | `alloy`, `echo`, `fable`, `onyx`, `nova`, `shimmer` | all five      | `0.25` to `4`  |
+| ElevenLabs models | an ElevenLabs voice ID, required                    | `mp3`, `opus` | `0.7` to `1.2` |
+| Gemini models     | one of 30, such as `Kore` or `Puck`                 | `wav`         | —              |
 
 ### `read_guide`
 
